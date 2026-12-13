@@ -1,0 +1,38 @@
+# Derleme çıktıları
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Gradle & Yerel Yapılandırma
+.gradle/
+build/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio / IntelliJ IDEA
+*.iml
+.idea/
+.navigation/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# İmza ve gizli anahtarlar
+*.jks
+*.keystore
+*.p12
+key.properties
+google-services.json
+
+# İşletim sistemi ve geçici dosyalar
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.swp
+*~
