@@ -6,11 +6,7 @@ plugins {
 
 android {
     namespace = "com.campusquest.app"
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.campusquest.app"
@@ -74,4 +70,9 @@ dependencies {
 
     // Test
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    maxHeapSize = "512m"
+    maxParallelForks = 1
 }
