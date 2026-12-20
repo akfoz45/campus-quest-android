@@ -36,9 +36,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.campusquest.app.domain.model.GameSession
@@ -47,8 +51,6 @@ import com.campusquest.app.domain.model.TaskDefinition
 import com.campusquest.app.domain.model.TaskProgress
 import com.campusquest.app.domain.model.TaskStatus
 import com.campusquest.app.domain.pattern.composite.TaskGroup
-import com.campusquest.app.ui.theme.StatusCompleted
-import com.campusquest.app.ui.theme.StatusCompletedContainer
 
 @Composable
 fun QuestMapScreen(
@@ -63,7 +65,9 @@ fun QuestMapScreen(
     val completedTasks = scenario.rootGroup.getCompletedTaskCount(progressMap)
     val ratio = scenario.rootGroup.getCompletionRatio(progressMap)
     val maxScore = totalTasks * 100
-    val groups = scenario.rootGroup.children.filterIsInstance<TaskGroup>()
+    val groups = remember(scenario) {
+        scenario.rootGroup.children.filterIsInstance<TaskGroup>()
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -196,7 +200,7 @@ private fun SchematicProgressionCard(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                DagNode("T1", progressMap["T1"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T1") }
+                DagNode("T1", byId["T1"]?.stationName.orEmpty(), progressMap["T1"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T1") }
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                     contentDescription = null,
@@ -204,8 +208,8 @@ private fun SchematicProgressionCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DagNode("T2", progressMap["T2"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T2") }
-                    DagNode("T3", progressMap["T3"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T3") }
+                    DagNode("T2", byId["T2"]?.stationName.orEmpty(), progressMap["T2"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T2") }
+                    DagNode("T3", byId["T3"]?.stationName.orEmpty(), progressMap["T3"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T3") }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
@@ -213,14 +217,14 @@ private fun SchematicProgressionCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
-                DagNode("T4", progressMap["T4"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T4") }
+                DagNode("T4", byId["T4"]?.stationName.orEmpty(), progressMap["T4"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T4") }
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
-                DagNode("T5", progressMap["T5"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T5") }
+                DagNode("T5", byId["T5"]?.stationName.orEmpty(), progressMap["T5"]?.status ?: TaskStatus.LOCKED) { onOpenTask("T5") }
             }
         }
     }
@@ -229,16 +233,20 @@ private fun SchematicProgressionCard(
 @Composable
 private fun DagNode(
     taskId: String,
+    stationName: String,
     status: TaskStatus,
     onClick: () -> Unit
 ) {
     val style = taskStatusStyle(status)
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(style.containerColor)
-            .clickable(onClick = onClick),
+            .semantics {
+                contentDescription = "$taskId, $stationName, ${style.label}"
+            }
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -262,13 +270,15 @@ private fun CompositeGroupSection(
     val earnedScore = group.getEarnedScore(progressMap)
     val groupCompleted = group.isCompleted(progressMap)
 
+    val completedStyle = taskStatusStyle(TaskStatus.COMPLETED)
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(
                 containerColor = if (groupCompleted) {
-                    StatusCompletedContainer
+                    completedStyle.containerColor
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant
                 }
@@ -287,13 +297,13 @@ private fun CompositeGroupSection(
                         text = group.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (groupCompleted) StatusCompleted else MaterialTheme.colorScheme.onSurface
+                        color = if (groupCompleted) completedStyle.contentColor else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "$completed/$total • $earnedScore puan",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (groupCompleted) StatusCompleted else MaterialTheme.colorScheme.secondary
+                        color = if (groupCompleted) completedStyle.contentColor else MaterialTheme.colorScheme.secondary
                     )
                 }
                 if (group.description.isNotBlank()) {
@@ -309,12 +319,13 @@ private fun CompositeGroupSection(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = if (groupCompleted) StatusCompleted else MaterialTheme.colorScheme.secondary
+                    color = if (groupCompleted) completedStyle.contentColor else MaterialTheme.colorScheme.secondary
                 )
             }
         }
 
-        group.flattenTasks().forEach { task ->
+        val groupTasks = remember(group) { group.flattenTasks() }
+        groupTasks.forEach { task ->
             val progress = progressMap[task.id] ?: TaskProgress(taskId = task.id, status = TaskStatus.LOCKED)
             TaskCard(
                 task = task,
@@ -335,6 +346,7 @@ private fun TaskCard(
     onClick: () -> Unit
 ) {
     val style = taskStatusStyle(progress.status)
+    val completedStyle = taskStatusStyle(TaskStatus.COMPLETED)
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -395,7 +407,7 @@ private fun TaskCard(
                         text = "+${progress.earnedScore} puan",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = StatusCompleted
+                        color = completedStyle.contentColor
                     )
                 }
             }
@@ -406,7 +418,7 @@ private fun TaskCard(
                         val isMet = progressMap[prereqId]?.status == TaskStatus.COMPLETED
                         Surface(
                             color = if (isMet) {
-                                StatusCompletedContainer
+                                completedStyle.containerColor
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant
                             },
@@ -420,13 +432,13 @@ private fun TaskCard(
                                 Icon(
                                     imageVector = if (isMet) Icons.Outlined.CheckCircle else Icons.Outlined.Lock,
                                     contentDescription = null,
-                                    tint = if (isMet) StatusCompleted else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (isMet) completedStyle.contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
                                     text = "Önkoşul: $prereqId",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isMet) StatusCompleted else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isMet) completedStyle.contentColor else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

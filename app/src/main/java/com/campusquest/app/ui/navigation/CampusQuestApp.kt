@@ -1,5 +1,10 @@
 package com.campusquest.app.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -187,7 +192,43 @@ fun CampusQuestApp(
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding),
+            enterTransition = {
+                if (initialState.destination.route == Routes.SCANNER ||
+                    targetState.destination.route == Routes.SCANNER
+                ) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(animationSpec = tween(150))
+                }
+            },
+            exitTransition = {
+                if (initialState.destination.route == Routes.SCANNER ||
+                    targetState.destination.route == Routes.SCANNER
+                ) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(animationSpec = tween(150))
+                }
+            },
+            popEnterTransition = {
+                if (initialState.destination.route == Routes.SCANNER ||
+                    targetState.destination.route == Routes.SCANNER
+                ) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(animationSpec = tween(150))
+                }
+            },
+            popExitTransition = {
+                if (initialState.destination.route == Routes.SCANNER ||
+                    targetState.destination.route == Routes.SCANNER
+                ) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(animationSpec = tween(150))
+                }
+            }
         ) {
             composable(Routes.HOME) {
                 HomeScreen(
@@ -256,8 +297,9 @@ fun CampusQuestApp(
                 }
             }
 
-            composable(Routes.SCANNER) {
+            composable(route = Routes.SCANNER) {
                 QrScannerScreen(
+                    isActiveDestination = currentRoute == Routes.SCANNER,
                     banner = uiState.banner,
                     onPayloadDetected = viewModel::handleStationPayload,
                     onManualCodeSubmitted = viewModel::submitManualStationCode,
@@ -277,6 +319,7 @@ fun CampusQuestApp(
                         session = activeSession,
                         taskId = taskId,
                         banner = uiState.banner,
+                        isActionInProgress = uiState.isActionInProgress,
                         onSubmitAnswer = viewModel::submitAnswer,
                         onRequestHint = viewModel::requestHint,
                         onOpenScanner = {

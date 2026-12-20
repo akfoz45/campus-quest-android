@@ -26,18 +26,27 @@ import org.junit.Test
 
 private class FakeViewModelRepository : GameRepository {
     private val sessions = linkedMapOf<String, GameSession>()
+    var readCount: Int = 0
+        private set
 
     override suspend fun createSession(session: GameSession) {
         sessions[session.sessionId] = session
     }
 
-    override suspend fun getSessionById(sessionId: String): GameSession? = sessions[sessionId]
+    override suspend fun getSessionById(sessionId: String): GameSession? {
+        readCount++
+        return sessions[sessionId]
+    }
 
-    override suspend fun getActiveSession(scenarioId: String): GameSession? =
-        sessions.values.lastOrNull { it.scenarioId == scenarioId && !it.isCompleted }
+    override suspend fun getActiveSession(scenarioId: String): GameSession? {
+        readCount++
+        return sessions.values.lastOrNull { it.scenarioId == scenarioId && !it.isCompleted }
+    }
 
-    override suspend fun getAllSessions(): List<GameSession> =
-        sessions.values.sortedByDescending { it.startedAtMillis }
+    override suspend fun getAllSessions(): List<GameSession> {
+        readCount++
+        return sessions.values.sortedByDescending { it.startedAtMillis }
+    }
 
     override suspend fun saveTaskProgress(sessionId: String, progress: TaskProgress) {
         val current = sessions[sessionId] ?: return
@@ -182,5 +191,40 @@ class CampusQuestViewModelTest {
         assertEquals(5, finalState.activeSession?.discoveredClues?.size)
         assertEquals(1, finalState.sessionHistory.size)
         assertTrue(finalState.activityLog.any { it.message.contains("Senaryo (SC01) tamamlandı") })
+        assertFalse(finalState.isActionInProgress)
+    }
+
+    @Test
+    fun invalidQrAndDuplicateHint_skipRedundantRepositoryReads() = runTest {
+        val repo = FakeViewModelRepository()
+        val scenario = DefaultScenarioProvider.buildMissingResearchFileScenario()
+        val viewModel = CampusQuestViewModel(
+            engine = GameEngine(repo, clock = { 5000L }),
+            scenarios = listOf(scenario)
+        )
+        advanceUntilIdle()
+
+        viewModel.startNewGame()
+        advanceUntilIdle()
+
+        val readsBeforeInvalidQr = repo.readCount
+        viewModel.submitManualStationCode("HATALI_QR_FORMATI")
+        advanceUntilIdle()
+        // Geçersiz QR formatı QrCodeParser aşamasında reddedilir; ekstra DB okuması yapılmaz
+        assertEquals(readsBeforeInvalidQr, repo.readCount)
+        assertFalse(viewModel.uiState.value.isActionInProgress)
+
+        // T1 başlat ve aynı ipucunu iki kez aç; ikinci açılışta fazladan oturum yeniden okunmaz
+        viewModel.submitManualStationCode("CQ|SC01|T1")
+        advanceUntilIdle()
+        viewModel.requestHint("T1", 1)
+        advanceUntilIdle()
+
+        val readsBeforeDuplicateHint = repo.readCount
+        viewModel.requestHint("T1", 1)
+        advanceUntilIdle()
+        // Yalnızca engine.requestHint içindeki 1 okuma yapılır; ViewModel ek reload yapmaz
+        assertEquals(readsBeforeDuplicateHint + 1, repo.readCount)
+        assertFalse(viewModel.uiState.value.isActionInProgress)
     }
 }

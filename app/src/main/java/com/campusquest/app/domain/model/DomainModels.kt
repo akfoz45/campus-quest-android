@@ -81,6 +81,9 @@ data class Scenario(
     val rootGroup: TaskGroup,
     val tasksById: Map<String, TaskDefinition>
 ) {
-    val allTasks: List<TaskDefinition>
-        get() = rootGroup.flattenTasks()
+    /**
+     * Composite ağacının düzleştirilmiş görev listesi ilk erişimde bir kez hesaplanır;
+     * tekrarlı UI ve motor erişimlerinde gereksiz ağaç gezimini önler.
+     */
+    val allTasks: List<TaskDefinition> by lazy { rootGroup.flattenTasks() }
 }

@@ -1,6 +1,7 @@
 # Kampüs Avı (Campus Quest) — Android Mobil Keşif Oyunu
 
-**İzmir Kâtip Çelebi Üniversitesi — Tasarım Desenleri (2026) Vize Ödevi (Bireysel Proje)**
+**İzmir Kâtip Çelebi Üniversitesi — Tasarım Desenleri (2026) Vize Ödevi (Bireysel Proje)**  
+**Öğrenci:** Akif Özdemir (`230401073`)
 
 Kampüs Avı; oyuncuların QR istasyon kodlarını taradığı, farklı türlerde bulmacaları çözdüğü, ipuçlarını günlüğünde topladığı ve önkoşul kurallarına göre sonraki istasyonların kilidini açtığı **çevrimdışı (offline-first)** bir Android keşif oyunudur. Proje; nesne yönelimli tasarım, katmanlı mimari ve GoF + kurumsal tasarım desenlerinin gerçek bir mobil uygulamada eksiksiz uygulanmasını gösterir.
 
@@ -79,7 +80,7 @@ Bireysel proje gereksinimi olan en az 4 GoF desenine ek olarak toplam **6 GoF ta
 
 ### Komut Satırından Derleme ve Test
 ```powershell
-# 1. Birim ve kabul testlerini çalıştır (16 test: Domain, Room Repository, Adapter, ViewModel)
+# 1. Birim ve kabul testlerini çalıştır (22 test: Domain, Hardening, Room Repository, Adapter, ViewModel)
 .\gradlew.bat testDebugUnitTest
 
 # 2. Çalıştırılabilir Debug APK üret

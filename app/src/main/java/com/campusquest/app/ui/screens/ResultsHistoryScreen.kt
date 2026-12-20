@@ -39,8 +39,6 @@ import androidx.compose.ui.unit.dp
 import com.campusquest.app.domain.model.GameSession
 import com.campusquest.app.domain.model.Scenario
 import com.campusquest.app.domain.model.TaskStatus
-import com.campusquest.app.ui.theme.StatusCompleted
-import com.campusquest.app.ui.theme.StatusCompletedContainer
 
 @Composable
 fun ResultsHistoryScreen(
@@ -55,6 +53,7 @@ fun ResultsHistoryScreen(
 ) {
     val totalTasks = scenario.rootGroup.getTotalTaskCount()
     val maxScore = totalTasks * 100
+    val completedStyle = taskStatusStyle(TaskStatus.COMPLETED)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -72,7 +71,7 @@ fun ResultsHistoryScreen(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (inspectedSession.isCompleted) {
-                            StatusCompletedContainer
+                            completedStyle.containerColor
                         } else {
                             MaterialTheme.colorScheme.primaryContainer
                         }
@@ -92,7 +91,7 @@ fun ResultsHistoryScreen(
                                     imageVector = Icons.Outlined.EmojiEvents,
                                     contentDescription = null,
                                     tint = if (inspectedSession.isCompleted) {
-                                        StatusCompleted
+                                        completedStyle.contentColor
                                     } else {
                                         MaterialTheme.colorScheme.onPrimaryContainer
                                     },
@@ -107,7 +106,7 @@ fun ResultsHistoryScreen(
                             }
                             Surface(
                                 color = if (inspectedSession.isCompleted) {
-                                    StatusCompleted
+                                    completedStyle.contentColor
                                 } else {
                                     MaterialTheme.colorScheme.secondary
                                 },
@@ -325,7 +324,7 @@ fun ResultsHistoryScreen(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (session.isCompleted) {
-                                    StatusCompleted
+                                    completedStyle.contentColor
                                 } else {
                                     MaterialTheme.colorScheme.secondary
                                 }

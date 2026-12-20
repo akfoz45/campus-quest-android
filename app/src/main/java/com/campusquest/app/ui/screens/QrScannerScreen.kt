@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -46,7 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -56,6 +61,7 @@ import com.campusquest.app.ui.viewmodel.UiBanner
 
 @Composable
 fun QrScannerScreen(
+    isActiveDestination: Boolean,
     banner: UiBanner?,
     onPayloadDetected: (StationCodePayload) -> Unit,
     onManualCodeSubmitted: (String) -> Unit,
@@ -63,6 +69,7 @@ fun QrScannerScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -128,6 +135,15 @@ fun QrScannerScreen(
                 }
 
                 when {
+                    !isActiveDestination -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                    }
+
                     hasCameraPermission && cameraUnavailableReason == null -> {
                         Box(
                             modifier = Modifier
@@ -275,11 +291,24 @@ fun QrScannerScreen(
                     label = { Text("İstasyon Kodu") },
                     placeholder = { Text("CQ|SC01|T1") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            focusManager.clearFocus()
+                            onManualCodeSubmitted(manualInput)
+                        }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Button(
-                    onClick = { onManualCodeSubmitted(manualInput) },
+                    onClick = {
+                        focusManager.clearFocus()
+                        onManualCodeSubmitted(manualInput)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
