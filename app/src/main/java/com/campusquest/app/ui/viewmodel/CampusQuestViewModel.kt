@@ -40,6 +40,7 @@ data class ActivityLogItem(
 
 data class CampusQuestUiState(
     val isLoading: Boolean = true,
+    val isActionInProgress: Boolean = false,
     val errorMessage: String? = null,
     val availableScenarios: List<Scenario>,
     val selectedScenario: Scenario,
@@ -52,6 +53,8 @@ data class CampusQuestUiState(
     val pendingTaskNavigationId: String? = null,
     val pendingResultsNavigation: Boolean = false
 )
+
+private const val MAX_ACTIVITY_LOG_SIZE = 100
 
 /**
  * MVVM Deseni (ViewModel): Jetpack Compose ekranları ile GameEngine/Repository
@@ -82,7 +85,9 @@ class CampusQuestViewModel(
     private val eventObserver = GameEventObserver { event ->
         val item = formatEvent(event)
         _uiState.update { state ->
-            state.copy(activityLog = listOf(item) + state.activityLog)
+            state.copy(
+                activityLog = (listOf(item) + state.activityLog).take(MAX_ACTIVITY_LOG_SIZE)
+            )
         }
     }
 
@@ -156,8 +161,9 @@ class CampusQuestViewModel(
     }
 
     fun startNewGame() {
+        if (_uiState.value.isActionInProgress) return
         viewModelScope.launch {
-            _uiState.update { it.copy(errorMessage = null) }
+            _uiState.update { it.copy(isActionInProgress = true, errorMessage = null) }
             runCatching {
                 val scenario = _uiState.value.selectedScenario
                 val session = engine.startNewSession(scenario)
@@ -166,6 +172,7 @@ class CampusQuestViewModel(
             }.onSuccess { (session, history) ->
                 _uiState.update {
                     it.copy(
+                        isActionInProgress = false,
                         activeSession = session,
                         resumableSession = session,
                         viewedHistorySession = session,
@@ -182,6 +189,7 @@ class CampusQuestViewModel(
             }.onFailure { throwable ->
                 _uiState.update {
                     it.copy(
+                        isActionInProgress = false,
                         errorMessage = throwable.message ?: "Yeni oyun başlatılamadı."
                     )
                 }
@@ -254,6 +262,7 @@ class CampusQuestViewModel(
 
     fun handleStationPayload(payload: StationCodePayload) {
         val stateSnapshot = _uiState.value
+        if (stateSnapshot.isActionInProgress) return
         val activeSession = stateSnapshot.activeSession
         if (activeSession == null) {
             _uiState.update {
@@ -268,18 +277,21 @@ class CampusQuestViewModel(
         }
 
         viewModelScope.launch {
+            _uiState.update { it.copy(isActionInProgress = true) }
             runCatching {
                 val outcome = engine.handleStationCode(
                     sessionId = activeSession.sessionId,
                     scenario = stateSnapshot.selectedScenario,
                     rawCode = payload.rawCode
                 )
-                val refreshed = engine.getSession(activeSession.sessionId)
-                val history = engine.getSessionHistory()
-                val resumable = engine.getActiveSession(stateSnapshot.selectedScenario.id)
-                Triple(outcome, refreshed, history to resumable)
-            }.onSuccess { (outcome, refreshed, historyAndResumable) ->
-                val (history, resumable) = historyAndResumable
+                // Yalnızca durum gerçekten değiştiğinde (yeni başlatma) veritabanını yeniden oku
+                val refreshed = if (outcome is EngineOutcome.TaskActivated && !outcome.alreadyActive) {
+                    engine.getSession(activeSession.sessionId)
+                } else {
+                    null
+                }
+                outcome to refreshed
+            }.onSuccess { (outcome, refreshed) ->
                 val (banner, taskNavId) = when (outcome) {
                     is EngineOutcome.TaskActivated -> UiBanner(
                         message = "[${payload.sourceLabel}] ${outcome.message}",
@@ -309,11 +321,24 @@ class CampusQuestViewModel(
                     ) to null
                 }
 
-                _uiState.update {
-                    it.copy(
-                        activeSession = refreshed ?: it.activeSession,
-                        resumableSession = resumable,
-                        sessionHistory = history,
+                _uiState.update { state ->
+                    val updatedSession = refreshed ?: state.activeSession
+                    val updatedHistory = if (refreshed != null) {
+                        state.sessionHistory.map {
+                            if (it.sessionId == refreshed.sessionId) refreshed else it
+                        }
+                    } else {
+                        state.sessionHistory
+                    }
+                    state.copy(
+                        isActionInProgress = false,
+                        activeSession = updatedSession,
+                        resumableSession = if (refreshed != null && !refreshed.isCompleted) {
+                            refreshed
+                        } else {
+                            state.resumableSession
+                        },
+                        sessionHistory = updatedHistory,
                         banner = banner,
                         pendingTaskNavigationId = taskNavId
                     )
@@ -321,6 +346,7 @@ class CampusQuestViewModel(
             }.onFailure { throwable ->
                 _uiState.update {
                     it.copy(
+                        isActionInProgress = false,
                         banner = UiBanner(
                             message = throwable.message ?: "İstasyon kodu doğrulanırken hata oluştu.",
                             type = BannerType.ERROR
@@ -333,9 +359,11 @@ class CampusQuestViewModel(
 
     fun submitAnswer(taskId: String, answer: String) {
         val stateSnapshot = _uiState.value
+        if (stateSnapshot.isActionInProgress) return
         val activeSession = stateSnapshot.activeSession ?: return
 
         viewModelScope.launch {
+            _uiState.update { it.copy(isActionInProgress = true) }
             runCatching {
                 val outcome = engine.submitAnswer(
                     sessionId = activeSession.sessionId,
@@ -343,9 +371,21 @@ class CampusQuestViewModel(
                     taskId = taskId,
                     answer = answer
                 )
-                val refreshed = engine.getSession(activeSession.sessionId)
-                val resumable = engine.getActiveSession(stateSnapshot.selectedScenario.id)
-                val history = engine.getSessionHistory()
+                val refreshed = when (outcome) {
+                    is EngineOutcome.AnswerAccepted,
+                    is EngineOutcome.AnswerRejected -> engine.getSession(activeSession.sessionId)
+                    else -> null
+                }
+                val resumable = if (outcome is EngineOutcome.AnswerAccepted) {
+                    engine.getActiveSession(stateSnapshot.selectedScenario.id)
+                } else {
+                    stateSnapshot.resumableSession
+                }
+                val history = if (outcome is EngineOutcome.AnswerAccepted) {
+                    engine.getSessionHistory()
+                } else {
+                    null
+                }
                 Triple(outcome, refreshed, resumable to history)
             }.onSuccess { (outcome, refreshed, resumableAndHistory) ->
                 val (resumable, history) = resumableAndHistory
@@ -390,12 +430,13 @@ class CampusQuestViewModel(
                     )
                 }
 
-                _uiState.update {
-                    it.copy(
-                        activeSession = refreshed ?: it.activeSession,
+                _uiState.update { state ->
+                    state.copy(
+                        isActionInProgress = false,
+                        activeSession = refreshed ?: state.activeSession,
                         resumableSession = resumable,
-                        sessionHistory = history,
-                        viewedHistorySession = if (navigateResults) refreshed else it.viewedHistorySession,
+                        sessionHistory = history ?: state.sessionHistory,
+                        viewedHistorySession = if (navigateResults) refreshed else state.viewedHistorySession,
                         banner = banner,
                         pendingResultsNavigation = navigateResults
                     )
@@ -403,6 +444,7 @@ class CampusQuestViewModel(
             }.onFailure { throwable ->
                 _uiState.update {
                     it.copy(
+                        isActionInProgress = false,
                         banner = UiBanner(
                             message = throwable.message ?: "Cevap kaydedilirken hata oluştu.",
                             type = BannerType.ERROR
@@ -415,9 +457,11 @@ class CampusQuestViewModel(
 
     fun requestHint(taskId: String, hintIndex: Int) {
         val stateSnapshot = _uiState.value
+        if (stateSnapshot.isActionInProgress) return
         val activeSession = stateSnapshot.activeSession ?: return
 
         viewModelScope.launch {
+            _uiState.update { it.copy(isActionInProgress = true) }
             runCatching {
                 val outcome = engine.requestHint(
                     sessionId = activeSession.sessionId,
@@ -425,7 +469,11 @@ class CampusQuestViewModel(
                     taskId = taskId,
                     hintIndex = hintIndex
                 )
-                val refreshed = engine.getSession(activeSession.sessionId)
+                val refreshed = if (outcome is EngineOutcome.HintDelivered && !outcome.wasAlreadyUnlocked) {
+                    engine.getSession(activeSession.sessionId)
+                } else {
+                    null
+                }
                 outcome to refreshed
             }.onSuccess { (outcome, refreshed) ->
                 val banner = when (outcome) {
@@ -451,6 +499,7 @@ class CampusQuestViewModel(
 
                 _uiState.update {
                     it.copy(
+                        isActionInProgress = false,
                         activeSession = refreshed ?: it.activeSession,
                         banner = banner
                     )
@@ -458,6 +507,7 @@ class CampusQuestViewModel(
             }.onFailure { throwable ->
                 _uiState.update {
                     it.copy(
+                        isActionInProgress = false,
                         banner = UiBanner(
                             message = throwable.message ?: "İpucu alınırken hata oluştu.",
                             type = BannerType.ERROR

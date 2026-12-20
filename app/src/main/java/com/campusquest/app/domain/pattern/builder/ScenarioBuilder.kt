@@ -122,6 +122,7 @@ class ScenarioBuilder {
             )
         }
 
+        val parentByGroupId = groupSpecs.associate { it.id to it.parentGroupId }
         for (spec in groupSpecs) {
             val parentId = spec.parentGroupId
             if (parentId != null) {
@@ -133,6 +134,27 @@ class ScenarioBuilder {
                         "Grup '${spec.id}' için bilinmeyen üst grup referansı: '$parentId'."
                     )
                 }
+            }
+        }
+
+        // Grup hiyerarşisinde döngü (G1 -> G2 -> G1) olup olmadığını doğrula
+        val groupState = mutableMapOf<String, Int>()
+        fun checkGroupCycle(groupId: String) {
+            groupState[groupId] = 1
+            val parentId = parentByGroupId[groupId]
+            if (parentId != null) {
+                when (groupState[parentId] ?: 0) {
+                    1 -> throw ScenarioValidationException(
+                        "Döngüsel görev grubu hiyerarşisi tespit edildi: '$groupId' -> '$parentId'."
+                    )
+                    0 -> checkGroupCycle(parentId)
+                }
+            }
+            groupState[groupId] = 2
+        }
+        for (groupId in groupsMap.keys) {
+            if ((groupState[groupId] ?: 0) == 0) {
+                checkGroupCycle(groupId)
             }
         }
 
@@ -171,6 +193,12 @@ class ScenarioBuilder {
             if (task.hints.isEmpty() || task.hints.size > 2) {
                 throw ScenarioValidationException(
                     "Görev '${task.id}' en az 1, en fazla 2 ipucu içermelidir (mevcut: ${task.hints.size})."
+                )
+            }
+            val uniqueHintIndices = task.hints.map { it.index }.toSet()
+            if (uniqueHintIndices.size != task.hints.size) {
+                throw ScenarioValidationException(
+                    "Görev '${task.id}' içinde yinelenen ipucu numarası tespit edildi."
                 )
             }
             if (task.answerType == AnswerType.MULTIPLE_CHOICE && task.options.size < 2) {

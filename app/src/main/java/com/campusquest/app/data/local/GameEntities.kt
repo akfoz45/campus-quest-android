@@ -6,7 +6,19 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.campusquest.app.domain.model.TaskStatus
 
-@Entity(tableName = "game_sessions")
+@Entity(
+    tableName = "game_sessions",
+    indices = [
+        Index(
+            name = "idx_sessions_active_lookup",
+            value = ["scenarioId", "isCompleted", "startedAtMillis"]
+        ),
+        Index(
+            name = "idx_sessions_started_at",
+            value = ["startedAtMillis"]
+        )
+    ]
+)
 data class GameSessionEntity(
     @PrimaryKey
     val sessionId: String,

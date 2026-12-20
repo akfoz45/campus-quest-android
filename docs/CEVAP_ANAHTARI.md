@@ -88,7 +88,7 @@ Bu doküman, **Tasarım Desenleri 2026 Vize Ödevi (Bireysel Proje)** kapsamınd
 
 ## 5. Zorunlu Kabul Kontrolleri (1–6) Test Sonuçları
 
-Tüm kabul kontrolleri `./gradlew testDebugUnitTest` (16/16 test başarılı, 0 hata) ve `RoomPersistenceInstrumentedTest` ile otomatik olarak doğrulanmıştır:
+Tüm kabul kontrolleri `./gradlew testDebugUnitTest` (22/22 test başarılı, 0 hata, 0 uyarı) ve `RoomPersistenceInstrumentedTest` ile otomatik olarak doğrulanmıştır:
 
 | # | Zorunlu Kabul Kontrolü | Doğrulayan Otomatik Test(ler) | Sonuç |
 |---|---|---|---|

@@ -1,6 +1,7 @@
 package com.campusquest.app.ui.scanner
 
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.camera.core.CameraSelector
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.campusquest.app.data.scanner.MlKitBarcodeAdapter
 import com.campusquest.app.domain.pattern.adapter.StationCodePayload
@@ -26,6 +29,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -34,6 +38,7 @@ private const val DUPLICATE_SCAN_DEBOUNCE_MS = 2000L
 /**
  * CameraX + ML Kit tabanlı QR kod tarayıcı bileşeni.
  * Taranan Barcode nesneleri MlKitBarcodeAdapter ile ortak StationCodePayload'a uyarlanır.
+ * Ekrandan çıkıldığında (ON_PAUSE / onDispose) kamera ve analizör gecikmesiz serbest bırakılır.
  */
 @OptIn(ExperimentalGetImage::class)
 @Composable
@@ -57,6 +62,7 @@ fun QrCameraPreview(
         BarcodeScanning.getClient(options)
     }
 
+    val isActive = remember { AtomicBoolean(true) }
     val lastScannedCode = remember { AtomicReference<String?>(null) }
     val lastScannedAtMs = remember { AtomicLong(0L) }
     val previewView = remember(context) {
@@ -65,94 +71,146 @@ fun QrCameraPreview(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            // TextureView tabanlı mod, navigasyon çıkışında SurfaceView kaynaklı 1-2 sn kalıntıyı önler
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
 
     DisposableEffect(lifecycleOwner, previewView) {
         var boundCameraProvider: ProcessCameraProvider? = null
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        var boundPreview: Preview? = null
+        var boundImageAnalysis: ImageAnalysis? = null
 
-        cameraProviderFuture.addListener(
-            {
-                try {
-                    val cameraProvider = cameraProviderFuture.get()
-                    boundCameraProvider = cameraProvider
+        fun releaseCameraImmediately() {
+            isActive.set(false)
+            previewView.visibility = View.GONE
+            runCatching { boundImageAnalysis?.clearAnalyzer() }
+            runCatching { boundPreview?.surfaceProvider = null }
+            runCatching { boundCameraProvider?.unbindAll() }
+            boundImageAnalysis = null
+            boundPreview = null
+        }
 
-                    if (!cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
-                        currentOnCameraUnavailable("Bu cihazda veya emülatörde arka kamera bulunamadı.")
+        fun bindCamera() {
+            isActive.set(true)
+            previewView.visibility = View.VISIBLE
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+            cameraProviderFuture.addListener(
+                {
+                    if (!isActive.get() ||
+                        !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                    ) {
                         return@addListener
                     }
 
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
-                    }
+                    try {
+                        val cameraProvider = cameraProviderFuture.get()
+                        boundCameraProvider = cameraProvider
 
-                    val imageAnalysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-
-                    imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                        val mediaImage = imageProxy.image
-                        if (mediaImage == null) {
-                            imageProxy.close()
-                            return@setAnalyzer
+                        if (!cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                            currentOnCameraUnavailable("Bu cihazda veya emülatörde arka kamera bulunamadı.")
+                            return@addListener
                         }
 
-                        val image = InputImage.fromMediaImage(
-                            mediaImage,
-                            imageProxy.imageInfo.rotationDegrees
-                        )
+                        val preview = Preview.Builder().build().also {
+                            it.surfaceProvider = previewView.surfaceProvider
+                        }
+                        val imageAnalysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
 
-                        barcodeScanner.process(image)
-                            .addOnSuccessListener { barcodes ->
-                                val payload = barcodes
-                                    .asSequence()
-                                    .mapNotNull { adapter.adapt(it) }
-                                    .firstOrNull()
+                        imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                            if (!isActive.get()) {
+                                imageProxy.close()
+                                return@setAnalyzer
+                            }
+                            val mediaImage = imageProxy.image
+                            if (mediaImage == null) {
+                                imageProxy.close()
+                                return@setAnalyzer
+                            }
 
-                                if (payload != null) {
-                                    val now = SystemClock.elapsedRealtime()
-                                    val previousCode = lastScannedCode.get()
-                                    val previousTime = lastScannedAtMs.get()
-                                    val isDuplicate = payload.rawCode == previousCode &&
-                                        (now - previousTime) < DUPLICATE_SCAN_DEBOUNCE_MS
+                            val image = InputImage.fromMediaImage(
+                                mediaImage,
+                                imageProxy.imageInfo.rotationDegrees
+                            )
 
-                                    if (!isDuplicate) {
-                                        lastScannedCode.set(payload.rawCode)
-                                        lastScannedAtMs.set(now)
-                                        mainExecutor.execute {
-                                            currentOnPayloadDetected(payload)
+                            barcodeScanner.process(image)
+                                .addOnSuccessListener { barcodes ->
+                                    if (!isActive.get()) return@addOnSuccessListener
+                                    val payload = barcodes
+                                        .asSequence()
+                                        .mapNotNull { adapter.adapt(it) }
+                                        .firstOrNull()
+
+                                    if (payload != null) {
+                                        val now = SystemClock.elapsedRealtime()
+                                        val previousCode = lastScannedCode.get()
+                                        val previousTime = lastScannedAtMs.get()
+                                        val isDuplicate = payload.rawCode == previousCode &&
+                                            (now - previousTime) < DUPLICATE_SCAN_DEBOUNCE_MS
+
+                                        if (!isDuplicate) {
+                                            lastScannedCode.set(payload.rawCode)
+                                            lastScannedAtMs.set(now)
+                                            mainExecutor.execute {
+                                                if (isActive.get()) {
+                                                    currentOnPayloadDetected(payload)
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            .addOnCompleteListener {
-                                imageProxy.close()
-                            }
-                    }
+                                .addOnCompleteListener {
+                                    imageProxy.close()
+                                }
+                        }
 
-                    cameraProvider.unbindAll()
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        CameraSelector.DEFAULT_BACK_CAMERA,
-                        preview,
-                        imageAnalysis
-                    )
-                } catch (e: Exception) {
-                    currentOnCameraUnavailable(
-                        e.localizedMessage?.let { "Kamera başlatılamadı: $it" }
-                            ?: "Kamera kullanılamıyor. Aşağıdan istasyon kodunu elle girebilirsiniz."
-                    )
+                        boundPreview = preview
+                        boundImageAnalysis = imageAnalysis
+
+                        cameraProvider.unbindAll()
+                        cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            CameraSelector.DEFAULT_BACK_CAMERA,
+                            preview,
+                            imageAnalysis
+                        )
+                    } catch (e: Exception) {
+                        currentOnCameraUnavailable(
+                            e.localizedMessage?.let { "Kamera başlatılamadı: $it" }
+                                ?: "Kamera kullanılamıyor. Aşağıdan istasyon kodunu elle girebilirsiniz."
+                        )
+                    }
+                },
+                mainExecutor
+            )
+        }
+
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> releaseCameraImmediately()
+                Lifecycle.Event.ON_RESUME -> {
+                    if (boundImageAnalysis == null) {
+                        bindCamera()
+                    }
                 }
-            },
-            mainExecutor
-        )
+                else -> Unit
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            bindCamera()
+        }
 
         onDispose {
-            runCatching { boundCameraProvider?.unbindAll() }
-            barcodeScanner.close()
-            cameraExecutor.shutdown()
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            releaseCameraImmediately()
+            cameraExecutor.shutdownNow()
+            runCatching { barcodeScanner.close() }
         }
     }
 
