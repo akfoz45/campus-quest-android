@@ -3,10 +3,10 @@ package com.campusquest.app.ui.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,7 +63,7 @@ private data class BottomNavItem(
 private val inSessionTabs = listOf(
     BottomNavItem(Routes.MAP, "Görevler", Icons.Outlined.Map),
     BottomNavItem(Routes.SCANNER, "QR Tara", Icons.Outlined.QrCodeScanner),
-    BottomNavItem(Routes.JOURNAL, "İpuçları", Icons.Outlined.MenuBook),
+    BottomNavItem(Routes.JOURNAL, "İpuçları", Icons.AutoMirrored.Outlined.MenuBook),
     BottomNavItem(Routes.RESULTS, "Sonuçlar", Icons.Outlined.EmojiEvents)
 )
 
