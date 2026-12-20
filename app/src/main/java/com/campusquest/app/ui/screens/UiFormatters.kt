@@ -41,8 +41,9 @@ import com.campusquest.app.ui.theme.StatusReady
 import com.campusquest.app.ui.theme.StatusReadyContainer
 import com.campusquest.app.ui.viewmodel.BannerType
 import com.campusquest.app.ui.viewmodel.UiBanner
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 data class TaskStatusStyle(
@@ -176,12 +177,18 @@ fun UiBannerCard(
     }
 }
 
-fun formatTimestamp(millis: Long): String {
-    val formatter = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.forLanguageTag("tr-TR"))
-    return formatter.format(Date(millis))
-}
+private val TR_LOCALE: Locale = Locale.forLanguageTag("tr-TR")
+private val DATE_TIME_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", TR_LOCALE)
+private val TIME_ONLY_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm:ss", TR_LOCALE)
 
-fun formatTimeOnly(millis: Long): String {
-    val formatter = SimpleDateFormat("HH:mm:ss", Locale.forLanguageTag("tr-TR"))
-    return formatter.format(Date(millis))
-}
+fun formatTimestamp(millis: Long): String =
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .format(DATE_TIME_FORMATTER)
+
+fun formatTimeOnly(millis: Long): String =
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .format(TIME_ONLY_FORMATTER)

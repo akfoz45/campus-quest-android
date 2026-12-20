@@ -1,6 +1,8 @@
 package com.campusquest.app.domain.pattern.observer
 
 import com.campusquest.app.domain.model.ClueEntry
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 
 sealed interface GameEvent {
     val sessionId: String
@@ -66,10 +68,11 @@ fun interface GameEventObserver {
 }
 
 /**
- * Observer Deseni (Subject): Aboneleri yönetir ve olayları yayımlar.
+ * Observer Deseni (Subject): Aboneleri iş parçacığı güvenli (thread-safe) biçimde
+ * yönetir ve olayları yayımlar.
  */
 class GameEventManager {
-    private val observers = linkedSetOf<GameEventObserver>()
+    private val observers = CopyOnWriteArraySet<GameEventObserver>()
 
     fun subscribe(observer: GameEventObserver) {
         observers.add(observer)
@@ -80,7 +83,7 @@ class GameEventManager {
     }
 
     fun publish(event: GameEvent) {
-        observers.toList().forEach { it.onEvent(event) }
+        observers.forEach { it.onEvent(event) }
     }
 }
 
@@ -89,7 +92,7 @@ class GameEventManager {
  * UI katmanındaki toast/banner bileşenleri ve testler bu geçmişi okuyabilir.
  */
 class GameActivityLogObserver : GameEventObserver {
-    private val _events = mutableListOf<GameEvent>()
+    private val _events = CopyOnWriteArrayList<GameEvent>()
     val events: List<GameEvent> get() = _events.toList()
 
     override fun onEvent(event: GameEvent) {

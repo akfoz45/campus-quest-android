@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,7 @@ fun TaskDetailScreen(
     session: GameSession,
     taskId: String,
     banner: UiBanner?,
+    isActionInProgress: Boolean = false,
     onSubmitAnswer: (String, String) -> Unit,
     onRequestHint: (String, Int) -> Unit,
     onOpenScanner: () -> Unit,
@@ -90,16 +92,20 @@ fun TaskDetailScreen(
         return
     }
 
-    val unmetPrereqs = taskDef.prerequisiteIds
-        .filter { session.taskProgressMap[it]?.status != TaskStatus.COMPLETED }
-        .sorted()
-    val projectedScore = if (progress.status == TaskStatus.COMPLETED) {
-        progress.earnedScore
-    } else {
-        ScoreCalculator.calculate(
-            distinctHintsUsed = progress.usedHintIndices.size,
-            wrongAttempts = progress.wrongAttempts
-        )
+    val unmetPrereqs = remember(taskDef, session.taskProgressMap) {
+        taskDef.prerequisiteIds
+            .filter { session.taskProgressMap[it]?.status != TaskStatus.COMPLETED }
+            .sorted()
+    }
+    val projectedScore = remember(progress) {
+        if (progress.status == TaskStatus.COMPLETED) {
+            progress.earnedScore
+        } else {
+            ScoreCalculator.calculate(
+                distinctHintsUsed = progress.usedHintIndices.size,
+                wrongAttempts = progress.wrongAttempts
+            )
+        }
     }
 
     Column(
@@ -387,7 +393,7 @@ fun TaskDetailScreen(
 
                             AnswerType.NUMERIC -> {
                                 Text(
-                                    text = "Sayısal cevap bekleniyor (ondalık tolerans: ±0.01, baştaki/sondaki boşluklar yok sayılır).",
+                                    text = taskDef.validationStrategy.policyDescription(),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -403,7 +409,7 @@ fun TaskDetailScreen(
 
                             AnswerType.SHORT_TEXT -> {
                                 Text(
-                                    text = "Büyük/küçük harf duyarsızdır; baştaki ve sondaki boşluklar yok sayılır.",
+                                    text = taskDef.validationStrategy.policyDescription(),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -425,7 +431,7 @@ fun TaskDetailScreen(
 
                         Button(
                             onClick = { onSubmitAnswer(taskDef.id, candidateAnswer) },
-                            enabled = candidateAnswer.isNotBlank(),
+                            enabled = candidateAnswer.isNotBlank() && !isActionInProgress,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
@@ -508,6 +514,7 @@ fun TaskDetailScreen(
                                     } else {
                                         OutlinedButton(
                                             onClick = { onRequestHint(taskDef.id, hint.index) },
+                                            enabled = !isActionInProgress,
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp)
                                         ) {

@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +64,9 @@ fun QuestMapScreen(
     val completedTasks = scenario.rootGroup.getCompletedTaskCount(progressMap)
     val ratio = scenario.rootGroup.getCompletionRatio(progressMap)
     val maxScore = totalTasks * 100
-    val groups = scenario.rootGroup.children.filterIsInstance<TaskGroup>()
+    val groups = remember(scenario) {
+        scenario.rootGroup.children.filterIsInstance<TaskGroup>()
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -314,7 +317,8 @@ private fun CompositeGroupSection(
             }
         }
 
-        group.flattenTasks().forEach { task ->
+        val groupTasks = remember(group) { group.flattenTasks() }
+        groupTasks.forEach { task ->
             val progress = progressMap[task.id] ?: TaskProgress(taskId = task.id, status = TaskStatus.LOCKED)
             TaskCard(
                 task = task,

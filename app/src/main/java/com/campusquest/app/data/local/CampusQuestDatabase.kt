@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -12,7 +14,7 @@ import androidx.room.TypeConverters
         TaskProgressEntity::class,
         ClueEntryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(RoomConverters::class)
@@ -21,6 +23,19 @@ abstract class CampusQuestDatabase : RoomDatabase() {
 
     companion object {
         private const val DATABASE_NAME = "campus_quest.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_sessions_active_lookup` " +
+                        "ON `game_sessions` (`scenarioId`, `isCompleted`, `startedAtMillis`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_sessions_started_at` " +
+                        "ON `game_sessions` (`startedAtMillis`)"
+                )
+            }
+        }
 
         @Volatile
         private var instance: CampusQuestDatabase? = null
@@ -31,7 +46,10 @@ abstract class CampusQuestDatabase : RoomDatabase() {
                     context.applicationContext,
                     CampusQuestDatabase::class.java,
                     DATABASE_NAME
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

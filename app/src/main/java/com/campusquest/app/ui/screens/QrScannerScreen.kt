@@ -56,6 +56,7 @@ import com.campusquest.app.ui.viewmodel.UiBanner
 
 @Composable
 fun QrScannerScreen(
+    isActiveDestination: Boolean,
     banner: UiBanner?,
     onPayloadDetected: (StationCodePayload) -> Unit,
     onManualCodeSubmitted: (String) -> Unit,
@@ -128,6 +129,15 @@ fun QrScannerScreen(
                 }
 
                 when {
+                    !isActiveDestination -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                    }
+
                     hasCameraPermission && cameraUnavailableReason == null -> {
                         Box(
                             modifier = Modifier

@@ -79,7 +79,7 @@ Bireysel proje gereksinimi olan en az 4 GoF desenine ek olarak toplam **6 GoF ta
 
 ### Komut Satırından Derleme ve Test
 ```powershell
-# 1. Birim ve kabul testlerini çalıştır (16 test: Domain, Room Repository, Adapter, ViewModel)
+# 1. Birim ve kabul testlerini çalıştır (22 test: Domain, Hardening, Room Repository, Adapter, ViewModel)
 .\gradlew.bat testDebugUnitTest
 
 # 2. Çalıştırılabilir Debug APK üret
