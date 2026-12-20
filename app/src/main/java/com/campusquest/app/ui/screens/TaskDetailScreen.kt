@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,8 +44,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.campusquest.app.domain.engine.ScoreCalculator
@@ -52,10 +55,6 @@ import com.campusquest.app.domain.model.AnswerType
 import com.campusquest.app.domain.model.GameSession
 import com.campusquest.app.domain.model.Scenario
 import com.campusquest.app.domain.model.TaskStatus
-import com.campusquest.app.ui.theme.StatusCompleted
-import com.campusquest.app.ui.theme.StatusCompletedContainer
-import com.campusquest.app.ui.theme.StatusInProgress
-import com.campusquest.app.ui.theme.StatusInProgressContainer
 import com.campusquest.app.ui.viewmodel.UiBanner
 
 @Composable
@@ -73,6 +72,9 @@ fun TaskDetailScreen(
 ) {
     val taskDef = scenario.tasksById[taskId]
     val progress = session.taskProgressMap[taskId]
+    val focusManager = LocalFocusManager.current
+    val completedStyle = taskStatusStyle(TaskStatus.COMPLETED)
+    val inProgressStyle = taskStatusStyle(TaskStatus.IN_PROGRESS)
     var textAnswer by rememberSaveable(taskId) { mutableStateOf("") }
     var selectedOption by rememberSaveable(taskId) { mutableStateOf("") }
 
@@ -402,7 +404,18 @@ fun TaskDetailScreen(
                                     onValueChange = { textAnswer = it },
                                     label = { Text("Sayısal Cevabınız") },
                                     singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (textAnswer.isNotBlank() && !isActionInProgress) {
+                                                focusManager.clearFocus()
+                                                onSubmitAnswer(taskDef.id, textAnswer)
+                                            }
+                                        }
+                                    ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -418,6 +431,15 @@ fun TaskDetailScreen(
                                     onValueChange = { textAnswer = it },
                                     label = { Text("Cevabınız") },
                                     singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (textAnswer.isNotBlank() && !isActionInProgress) {
+                                                focusManager.clearFocus()
+                                                onSubmitAnswer(taskDef.id, textAnswer)
+                                            }
+                                        }
+                                    ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -430,7 +452,10 @@ fun TaskDetailScreen(
                         }
 
                         Button(
-                            onClick = { onSubmitAnswer(taskDef.id, candidateAnswer) },
+                            onClick = {
+                                focusManager.clearFocus()
+                                onSubmitAnswer(taskDef.id, candidateAnswer)
+                            },
                             enabled = candidateAnswer.isNotBlank() && !isActionInProgress,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -459,7 +484,7 @@ fun TaskDetailScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Lightbulb,
                                 contentDescription = null,
-                                tint = StatusInProgress
+                                tint = inProgressStyle.contentColor
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -478,7 +503,7 @@ fun TaskDetailScreen(
                             val isUnlocked = progress.usedHintIndices.contains(hint.index)
                             Surface(
                                 color = if (isUnlocked) {
-                                    StatusInProgressContainer
+                                    inProgressStyle.containerColor
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                                 },
@@ -499,12 +524,12 @@ fun TaskDetailScreen(
                                                 text = "İpucu ${hint.index}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = StatusInProgress
+                                                color = inProgressStyle.contentColor
                                             )
                                             Text(
                                                 text = "Açıldı (ek ceza yok)",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = StatusInProgress
+                                                color = inProgressStyle.contentColor
                                             )
                                         }
                                         Text(
@@ -539,7 +564,7 @@ fun TaskDetailScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = StatusCompletedContainer)
+                    colors = CardDefaults.cardColors(containerColor = completedStyle.containerColor)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -549,25 +574,25 @@ fun TaskDetailScreen(
                             Icon(
                                 imageVector = Icons.Outlined.CheckCircle,
                                 contentDescription = null,
-                                tint = StatusCompleted
+                                tint = completedStyle.contentColor
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Görev Tamamlandı!",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = StatusCompleted
+                                color = completedStyle.contentColor
                             )
                         }
                         Text(
                             text = "Bu görevde ${progress.earnedScore} puan kazandın. (${progress.wrongAttempts} yanlış deneme, ${progress.usedHintIndices.size} ipucu)",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = StatusCompleted
+                            color = completedStyle.contentColor
                         )
                         Text(
                             text = "Görev tekrar taransa veya yeniden gönderilse bile ek puan verilmez.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = StatusCompleted.copy(alpha = 0.85f)
+                            color = completedStyle.contentColor.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -577,7 +602,7 @@ fun TaskDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, StatusCompleted.copy(alpha = 0.5f))
+                        border = BorderStroke(1.dp, completedStyle.contentColor.copy(alpha = 0.5f))
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),

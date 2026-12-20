@@ -1,5 +1,6 @@
 package com.campusquest.app.ui.screens
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,17 +29,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.campusquest.app.domain.model.TaskStatus
 import com.campusquest.app.ui.theme.StatusCompleted
 import com.campusquest.app.ui.theme.StatusCompletedContainer
+import com.campusquest.app.ui.theme.StatusCompletedContainerDark
+import com.campusquest.app.ui.theme.StatusCompletedDark
 import com.campusquest.app.ui.theme.StatusInProgress
 import com.campusquest.app.ui.theme.StatusInProgressContainer
+import com.campusquest.app.ui.theme.StatusInProgressContainerDark
+import com.campusquest.app.ui.theme.StatusInProgressDark
 import com.campusquest.app.ui.theme.StatusLocked
 import com.campusquest.app.ui.theme.StatusLockedContainer
+import com.campusquest.app.ui.theme.StatusLockedContainerDark
+import com.campusquest.app.ui.theme.StatusLockedDark
 import com.campusquest.app.ui.theme.StatusReady
 import com.campusquest.app.ui.theme.StatusReadyContainer
+import com.campusquest.app.ui.theme.StatusReadyContainerDark
+import com.campusquest.app.ui.theme.StatusReadyDark
 import com.campusquest.app.ui.viewmodel.BannerType
 import com.campusquest.app.ui.viewmodel.UiBanner
 import java.time.Instant
@@ -53,32 +65,36 @@ data class TaskStatusStyle(
     val icon: ImageVector
 )
 
-fun taskStatusStyle(status: TaskStatus): TaskStatusStyle = when (status) {
+@Composable
+fun taskStatusStyle(
+    status: TaskStatus,
+    darkTheme: Boolean = isSystemInDarkTheme()
+): TaskStatusStyle = when (status) {
     TaskStatus.LOCKED -> TaskStatusStyle(
         label = "Kilitli",
-        contentColor = StatusLocked,
-        containerColor = StatusLockedContainer,
+        contentColor = if (darkTheme) StatusLockedDark else StatusLocked,
+        containerColor = if (darkTheme) StatusLockedContainerDark else StatusLockedContainer,
         icon = Icons.Outlined.Lock
     )
 
     TaskStatus.READY -> TaskStatusStyle(
         label = "Hazır",
-        contentColor = StatusReady,
-        containerColor = StatusReadyContainer,
+        contentColor = if (darkTheme) StatusReadyDark else StatusReady,
+        containerColor = if (darkTheme) StatusReadyContainerDark else StatusReadyContainer,
         icon = Icons.Outlined.QrCodeScanner
     )
 
     TaskStatus.IN_PROGRESS -> TaskStatusStyle(
         label = "Devam Ediyor",
-        contentColor = StatusInProgress,
-        containerColor = StatusInProgressContainer,
+        contentColor = if (darkTheme) StatusInProgressDark else StatusInProgress,
+        containerColor = if (darkTheme) StatusInProgressContainerDark else StatusInProgressContainer,
         icon = Icons.Outlined.PlayCircleOutline
     )
 
     TaskStatus.COMPLETED -> TaskStatusStyle(
         label = "Tamamlandı",
-        contentColor = StatusCompleted,
-        containerColor = StatusCompletedContainer,
+        contentColor = if (darkTheme) StatusCompletedDark else StatusCompleted,
+        containerColor = if (darkTheme) StatusCompletedContainerDark else StatusCompletedContainer,
         icon = Icons.Outlined.CheckCircle
     )
 }
@@ -121,10 +137,11 @@ fun UiBannerCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val completedStyle = taskStatusStyle(TaskStatus.COMPLETED)
     val (containerColor, contentColor, icon) = when (banner.type) {
         BannerType.SUCCESS -> Triple(
-            StatusCompletedContainer,
-            StatusCompleted,
+            completedStyle.containerColor,
+            completedStyle.contentColor,
             Icons.Outlined.CheckCircle
         )
 
@@ -142,7 +159,9 @@ fun UiBannerCard(
     }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
         colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = RoundedCornerShape(12.dp)
     ) {
